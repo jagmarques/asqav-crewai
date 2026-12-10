@@ -7,6 +7,7 @@ import types
 from unittest.mock import MagicMock, patch
 
 import pytest
+from tests._api_key_patch import _patch_api_key
 
 
 def _install_fake_crewai() -> None:
@@ -43,7 +44,7 @@ def mock_asqav():
     mock_agent = MagicMock()
     mock_agent.sign.return_value = MagicMock(signature="mock-sig", timestamp=1.0)
     with (
-        patch("asqav.client._api_key", "sk_test_key"),
+        _patch_api_key(),
         patch("asqav.client.Agent.create", return_value=mock_agent),
         patch("asqav.client.Agent.get", return_value=mock_agent),
     ):

@@ -156,7 +156,11 @@ def run_probe(native: bool, case: str) -> None:
     else:
         # CrewAI dispatchers differ in whether a blocked call reaches after hooks.
         assert actions in (["tool:start"], ["tool:start", "tool:end"]), actions
-    context = {"tool": "echo_tool", "input": "{'text': 'hello world'}"}
+    tool_input = {"text": "hello world"}
+    context = {
+        "tool": "echo_tool",
+        "input_sha256": hashlib.sha256(str(tool_input).encode()).hexdigest(),
+    }
     expected_bytes = canonicalize_action("tool:start", context)
     start = state["requests"][0]
     assert "context" not in start, start
