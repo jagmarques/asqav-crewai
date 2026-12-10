@@ -65,6 +65,22 @@ class TestAsqavHooks:
         action_type, context = mock_asqav.sign.call_args[0][:2]
         assert action_type == "tool:start"
         assert context["tool"] == "search"
+        import hashlib
+
+        assert "input" not in context
+        expected = hashlib.sha256(str({"q": "hi"}).encode()).hexdigest()
+        assert context["input_sha256"] == expected
+
+    def test_signatures_list_is_bounded(self, mock_asqav: MagicMock):
+        from crewai.hooks import ToolCallHookContext
+
+        from asqav_crewai import AsqavHooks
+
+        hooks = AsqavHooks(agent_name="test-crew")
+        hooks._signatures = [MagicMock() for _ in range(1005)]
+        ctx = ToolCallHookContext(tool_name="search", tool_input={})
+        hooks._before_tool(ctx)
+        assert len(hooks._signatures) <= 1000
 
     def test_after_tool_signs_end(self, mock_asqav: MagicMock):
         from crewai.hooks import ToolCallHookContext

@@ -13,6 +13,8 @@ from typing import Protocol, runtime_checkable
 
 from asqav.extras._base import AsqavAdapter
 
+from ._common import BoundedSignaturesMixin, _hash_input
+
 try:
     from crewai.hooks import (
         ToolCallHookContext,
@@ -25,7 +27,7 @@ except ImportError as err:
 
 logger = logging.getLogger("asqav")
 
-_MAX_LEN = 200
+
 
 
 @dataclass
@@ -64,7 +66,7 @@ class GuardrailProvider(Protocol):
         ...
 
 
-class AsqavGuardrailProvider(AsqavAdapter):
+class AsqavGuardrailProvider(BoundedSignaturesMixin, AsqavAdapter):
     """Pre-tool-call authorization via Asqav cryptographic signing.
 
     A refused or failed signature maps to allow=False (deny). Pair with
@@ -92,7 +94,7 @@ class AsqavGuardrailProvider(AsqavAdapter):
         """Sign the tool call; return allow=True on success, allow=False on refusal."""
         context = {
             "tool": request.tool_name,
-            "input": str(request.tool_input)[:_MAX_LEN],
+            "input_sha256": _hash_input(request.tool_input),
             "agent_role": request.agent_role,
             "task": request.task_description,
             "crew": request.crew_id,

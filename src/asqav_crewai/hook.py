@@ -9,6 +9,8 @@ import logging
 
 from asqav.extras._base import AsqavAdapter
 
+from ._common import BoundedSignaturesMixin, _hash_input
+
 try:
     from crewai.hooks import (
         ToolCallHookContext,
@@ -22,10 +24,10 @@ except ImportError as err:
 
 logger = logging.getLogger("asqav")
 
-_MAX_LEN = 200
 
 
-class AsqavHooks(AsqavAdapter):
+
+class AsqavHooks(BoundedSignaturesMixin, AsqavAdapter):
     """Attempt to sign CrewAI tool-call events via the Asqav API.
 
     Signing errors are logged and allow execution by default. Pass
@@ -55,13 +57,12 @@ class AsqavHooks(AsqavAdapter):
 
     def _before_tool(self, ctx: ToolCallHookContext) -> bool | None:
         """Sign tool:start; return False to block when fail_closed and sign refused."""
-        input_preview = str(ctx.tool_input)[:_MAX_LEN] if ctx.tool_input else ""
         try:
             sig = self._sign_action(
                 "tool:start",
                 {
                     "tool": ctx.tool_name,
-                    "input": input_preview,
+                    "input_sha256": _hash_input(ctx.tool_input if ctx.tool_input else {}),
                 },
             )
         except Exception as exc:

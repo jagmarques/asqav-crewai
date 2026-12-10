@@ -112,8 +112,10 @@ class TestAsqavGuardrailProviderEvaluate:
         assert context["task"] == "gather data"
         assert context["crew"] == "crew-42"
 
-    def test_evaluate_truncates_input(self, mock_asqav: MagicMock):
-        # Input longer than 200 chars must be truncated in the signed context.
+    def test_evaluate_hashes_input(self, mock_asqav: MagicMock):
+        # Only the sha256 hash of tool input enters the signed context
+        import hashlib
+
         from asqav_crewai import AsqavGuardrailProvider, GuardrailRequest
 
         provider = AsqavGuardrailProvider(agent_name="test-guard")
@@ -122,7 +124,18 @@ class TestAsqavGuardrailProviderEvaluate:
         provider.evaluate(req)
 
         _, context = mock_asqav.sign.call_args[0][:2]
-        assert len(context["input"]) <= 200
+        assert "input" not in context
+        expected = hashlib.sha256(str(long_input).encode()).hexdigest()
+        assert context["input_sha256"] == expected
+
+    def test_signatures_list_is_bounded(self, mock_asqav: MagicMock):
+        from asqav_crewai import AsqavGuardrailProvider, GuardrailRequest
+
+        provider = AsqavGuardrailProvider(agent_name="test-guard")
+        provider._signatures = [MagicMock() for _ in range(1005)]
+        req = GuardrailRequest(tool_name="tool", tool_input={})
+        provider.evaluate(req)
+        assert len(provider._signatures) <= 1000
 
 
 class TestAsqavGuardrailProviderPreflight:
