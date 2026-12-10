@@ -7,6 +7,7 @@ import types
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from tests._api_key_patch import _patch_api_key
 
 
