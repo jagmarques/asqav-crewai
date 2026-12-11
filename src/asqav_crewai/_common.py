@@ -9,7 +9,10 @@ _MAX_SIGNATURES = 1000
 
 
 def _hash_input(value: object) -> str:
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
+    payload = json.dumps(
+        value, sort_keys=True, separators=(",", ":"), default=str
+    )
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 class BoundedSignaturesMixin:

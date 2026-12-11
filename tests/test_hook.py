@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import sys
 import types
 from unittest.mock import MagicMock, patch
@@ -70,7 +68,9 @@ class TestAsqavHooks:
         assert action_type == "tool:start"
         assert context["tool"] == "search"
         assert "input" not in context
-        expected = hashlib.sha256(json.dumps({"q": "hi"}, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
+        from asqav_crewai._common import _hash_input
+
+        expected = _hash_input({"q": "hi"})
         assert context["input_sha256"] == expected
 
     def test_signatures_list_is_bounded(self, mock_asqav: MagicMock):
