@@ -8,6 +8,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from tests._api_key_patch import _patch_api_key
+
 
 def _install_fake_crewai() -> None:
     """Stub crewai.hooks so the package imports without the real framework."""
@@ -43,7 +45,7 @@ def mock_asqav():
     mock_agent = MagicMock()
     mock_agent.sign.return_value = MagicMock(signature="mock-sig", timestamp=1.0)
     with (
-        patch("asqav.client._api_key", "sk_test_key"),
+        _patch_api_key(),
         patch("asqav.client.Agent.create", return_value=mock_agent),
         patch("asqav.client.Agent.get", return_value=mock_agent),
     ):
@@ -65,6 +67,22 @@ class TestAsqavHooks:
         action_type, context = mock_asqav.sign.call_args[0][:2]
         assert action_type == "tool:start"
         assert context["tool"] == "search"
+        assert "input" not in context
+        from asqav_crewai._common import _hash_input
+
+        expected = _hash_input({"q": "hi"})
+        assert context["input_sha256"] == expected
+
+    def test_signatures_list_is_bounded(self, mock_asqav: MagicMock):
+        from crewai.hooks import ToolCallHookContext
+
+        from asqav_crewai import AsqavHooks
+
+        hooks = AsqavHooks(agent_name="test-crew")
+        hooks._signatures = [MagicMock() for _ in range(1005)]
+        ctx = ToolCallHookContext(tool_name="search", tool_input={})
+        hooks._before_tool(ctx)
+        assert len(hooks._signatures) <= 1000
 
     def test_after_tool_signs_end(self, mock_asqav: MagicMock):
         from crewai.hooks import ToolCallHookContext

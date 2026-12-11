@@ -9,6 +9,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from tests._api_key_patch import _patch_api_key
+
 
 def _install_fake_crewai() -> None:
     """Stub crewai.hooks so the package imports without the real framework."""
@@ -46,7 +48,7 @@ def mock_asqav():
     # Remove preflight so tests hit the sign path by default.
     del mock_agent.preflight
     with (
-        patch("asqav.client._api_key", "sk_test_key"),
+        _patch_api_key(),
         patch("asqav.client.Agent.create", return_value=mock_agent),
         patch("asqav.client.Agent.get", return_value=mock_agent),
     ):
@@ -112,8 +114,8 @@ class TestAsqavGuardrailProviderEvaluate:
         assert context["task"] == "gather data"
         assert context["crew"] == "crew-42"
 
-    def test_evaluate_truncates_input(self, mock_asqav: MagicMock):
-        # Input longer than 200 chars must be truncated in the signed context.
+    def test_evaluate_hashes_input(self, mock_asqav: MagicMock):
+        # Only the sha256 hash of tool input enters the signed context
         from asqav_crewai import AsqavGuardrailProvider, GuardrailRequest
 
         provider = AsqavGuardrailProvider(agent_name="test-guard")
@@ -122,7 +124,20 @@ class TestAsqavGuardrailProviderEvaluate:
         provider.evaluate(req)
 
         _, context = mock_asqav.sign.call_args[0][:2]
-        assert len(context["input"]) <= 200
+        assert "input" not in context
+        from asqav_crewai._common import _hash_input
+
+        expected = _hash_input(long_input)
+        assert context["input_sha256"] == expected
+
+    def test_signatures_list_is_bounded(self, mock_asqav: MagicMock):
+        from asqav_crewai import AsqavGuardrailProvider, GuardrailRequest
+
+        provider = AsqavGuardrailProvider(agent_name="test-guard")
+        provider._signatures = [MagicMock() for _ in range(1005)]
+        req = GuardrailRequest(tool_name="tool", tool_input={})
+        provider.evaluate(req)
+        assert len(provider._signatures) <= 1000
 
 
 class TestAsqavGuardrailProviderPreflight:
