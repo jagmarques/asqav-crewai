@@ -159,7 +159,7 @@ def run_probe(native: bool, case: str) -> None:
     tool_input = {"text": "hello world"}
     context = {
         "tool": "echo_tool",
-        "input_sha256": hashlib.sha256(str(tool_input).encode()).hexdigest(),
+        "input_sha256": hashlib.sha256(json.dumps(tool_input, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest(),
     }
     expected_bytes = canonicalize_action("tool:start", context)
     start = state["requests"][0]

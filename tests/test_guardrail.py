@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import sys
 import types
 from types import SimpleNamespace
@@ -116,8 +118,6 @@ class TestAsqavGuardrailProviderEvaluate:
 
     def test_evaluate_hashes_input(self, mock_asqav: MagicMock):
         # Only the sha256 hash of tool input enters the signed context
-        import hashlib
-
         from asqav_crewai import AsqavGuardrailProvider, GuardrailRequest
 
         provider = AsqavGuardrailProvider(agent_name="test-guard")
@@ -127,7 +127,7 @@ class TestAsqavGuardrailProviderEvaluate:
 
         _, context = mock_asqav.sign.call_args[0][:2]
         assert "input" not in context
-        expected = hashlib.sha256(str(long_input).encode()).hexdigest()
+        expected = hashlib.sha256(json.dumps(long_input, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
         assert context["input_sha256"] == expected
 
     def test_signatures_list_is_bounded(self, mock_asqav: MagicMock):

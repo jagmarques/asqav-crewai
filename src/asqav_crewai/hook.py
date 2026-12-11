@@ -24,9 +24,6 @@ except ImportError as err:
 
 logger = logging.getLogger("asqav")
 
-
-
-
 class AsqavHooks(BoundedSignaturesMixin, AsqavAdapter):
     """Attempt to sign CrewAI tool-call events via the Asqav API.
 
@@ -62,7 +59,7 @@ class AsqavHooks(BoundedSignaturesMixin, AsqavAdapter):
                 "tool:start",
                 {
                     "tool": ctx.tool_name,
-                    "input_sha256": _hash_input(ctx.tool_input if ctx.tool_input else {}),
+                    "input_sha256": _hash_input(ctx.tool_input),
                 },
             )
         except Exception as exc:

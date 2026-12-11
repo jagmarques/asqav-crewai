@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import json
 
 _MAX_SIGNATURES = 1000
 
 
 def _hash_input(value: object) -> str:
-    return hashlib.sha256(str(value).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
 
 
 class BoundedSignaturesMixin:
