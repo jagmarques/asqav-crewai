@@ -8,9 +8,15 @@ import json
 _MAX_SIGNATURES = 1000
 
 
+def _json_default(value: object) -> object:
+    if isinstance(value, (set, frozenset)):
+        return sorted(value, key=repr)
+    return str(value)
+
+
 def _hash_input(value: object) -> str:
     payload = json.dumps(
-        value, sort_keys=True, separators=(",", ":"), default=str
+        value, sort_keys=True, separators=(",", ":"), default=_json_default
     )
     return hashlib.sha256(payload.encode()).hexdigest()
 

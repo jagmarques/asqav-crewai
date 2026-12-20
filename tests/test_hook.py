@@ -79,10 +79,25 @@ class TestAsqavHooks:
         from asqav_crewai import AsqavHooks
 
         hooks = AsqavHooks(agent_name="test-crew")
-        hooks._signatures = [MagicMock() for _ in range(1005)]
+        stale = [MagicMock() for _ in range(1005)]
+        hooks._signatures = list(stale)
         ctx = ToolCallHookContext(tool_name="search", tool_input={})
         hooks._before_tool(ctx)
-        assert len(hooks._signatures) <= 1000
+        assert len(hooks._signatures) == 1000
+        assert hooks._signatures[0] is stale[6]
+        assert hooks._signatures[-1] is mock_asqav.sign.return_value
+
+    def test_before_tool_hashes_empty_input_when_absent(self, mock_asqav: MagicMock):
+        from crewai.hooks import ToolCallHookContext
+
+        from asqav_crewai import AsqavHooks
+        from asqav_crewai._common import _hash_input
+
+        hooks = AsqavHooks(agent_name="test-crew")
+        ctx = ToolCallHookContext(tool_name="search")
+        assert hooks._before_tool(ctx) is None
+        _, context = mock_asqav.sign.call_args[0][:2]
+        assert context["input_sha256"] == _hash_input("")
 
     def test_after_tool_signs_end(self, mock_asqav: MagicMock):
         from crewai.hooks import ToolCallHookContext
@@ -133,3 +148,10 @@ class TestAsqavHooks:
         ctx = ToolCallHookContext(tool_name="delete_file", tool_input={})
 
         assert hooks._before_tool(ctx) is None  # fail-open never blocks
+
+
+class TestHashInput:
+    def test_unordered_set_matches_sorted_list(self):
+        from asqav_crewai._common import _hash_input
+
+        assert _hash_input({"tags": {"b", "a"}}) == _hash_input({"tags": ["a", "b"]})

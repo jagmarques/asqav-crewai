@@ -27,6 +27,7 @@ except ImportError as err:
 
 logger = logging.getLogger("asqav")
 
+
 @dataclass
 class GuardrailRequest:
     """Authorization request built from a ToolCallHookContext before a tool runs."""

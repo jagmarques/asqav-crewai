@@ -115,7 +115,6 @@ class TestAsqavGuardrailProviderEvaluate:
         assert context["crew"] == "crew-42"
 
     def test_evaluate_hashes_input(self, mock_asqav: MagicMock):
-        # Only the sha256 hash of tool input enters the signed context
         from asqav_crewai import AsqavGuardrailProvider, GuardrailRequest
 
         provider = AsqavGuardrailProvider(agent_name="test-guard")
@@ -134,10 +133,13 @@ class TestAsqavGuardrailProviderEvaluate:
         from asqav_crewai import AsqavGuardrailProvider, GuardrailRequest
 
         provider = AsqavGuardrailProvider(agent_name="test-guard")
-        provider._signatures = [MagicMock() for _ in range(1005)]
+        stale = [MagicMock() for _ in range(1005)]
+        provider._signatures = list(stale)
         req = GuardrailRequest(tool_name="tool", tool_input={})
         provider.evaluate(req)
-        assert len(provider._signatures) <= 1000
+        assert len(provider._signatures) == 1000
+        assert provider._signatures[0] is stale[6]
+        assert provider._signatures[-1] is mock_asqav.sign.return_value
 
 
 class TestAsqavGuardrailProviderPreflight:
