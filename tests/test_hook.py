@@ -155,3 +155,23 @@ class TestHashInput:
         from asqav_crewai._common import _hash_input
 
         assert _hash_input({"tags": {"b", "a"}}) == _hash_input({"tags": ["a", "b"]})
+
+    @pytest.mark.parametrize(
+        "tool_input",
+        [{"q": {1: "a", "b": 2}}, {("a", 1): "x"}],
+        ids=["mixed_key_types", "tuple_key"],
+    )
+    def test_before_tool_signs_mixed_and_tuple_keys(
+        self, mock_asqav: MagicMock, tool_input: dict
+    ):
+        from crewai.hooks import ToolCallHookContext
+
+        from asqav_crewai import AsqavHooks
+        from asqav_crewai._common import _hash_input
+
+        hooks = AsqavHooks(agent_name="test-crew")
+        ctx = ToolCallHookContext(tool_name="search", tool_input=tool_input)
+        assert hooks._before_tool(ctx) is None
+        mock_asqav.sign.assert_called_once()
+        _, context = mock_asqav.sign.call_args[0][:2]
+        assert context["input_sha256"] == _hash_input(tool_input)

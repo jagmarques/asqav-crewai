@@ -93,7 +93,7 @@ AsqavHooks(agent_name="my-crew", fail_closed=True).register()
 
 `AsqavHooks` extends the Asqav adapter base class and registers two global CrewAI hooks:
 
-- `before_tool_call` attempts to sign `tool:start` with the tool name and an input preview capped at 200 characters.
+- `before_tool_call` attempts to sign `tool:start` with the tool name and a SHA-256 digest of the tool input (`input_sha256`).
 - `after_tool_call` attempts to sign `tool:end` with the tool name, result type, and stringified result length (zero when the result is `None`). It returns `None` to leave the result unchanged.
 
 An end event describes the result seen by the after hook. It does not by itself establish that the tool executed or succeeded. Failure to sign an end event cannot undo an executed tool.
@@ -102,8 +102,8 @@ An end event describes the result seen by the after hook. It does not by itself 
 
 The SDK controls how the hook context is sent to Asqav:
 
-- In `hash-only` mode, the SDK sends a digest of the action and hook context, its byte length, and SDK metadata. The input preview is included in the digest, rather than sent as context.
-- In `full-payload` mode, the SDK sends the hook context, including that input preview.
+- In `hash-only` mode, the SDK sends a digest of the action and hook context, its byte length, and SDK metadata. The hook context, including `input_sha256`, is included in the digest, rather than sent as context.
+- In `full-payload` mode, the SDK sends the hook context, including `input_sha256`.
 
 Other agent, model, and tool calls have their own data handling. Configure the SDK mode before constructing the hooks:
 

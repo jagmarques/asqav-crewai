@@ -293,6 +293,26 @@ class TestEnableGuardrailDecisions:
 
         assert hook(ctx) is None
 
+    @pytest.mark.parametrize(
+        "tool_input",
+        [{"q": {1: "a", "b": 2}}, {("a", 1): "x"}],
+        ids=["mixed_key_types", "tuple_key"],
+    )
+    def test_signs_mixed_and_tuple_keys(self, mock_asqav: MagicMock, tool_input: dict):
+        from crewai.hooks import ToolCallHookContext
+
+        from asqav_crewai import AsqavGuardrailProvider
+        from asqav_crewai._common import _hash_input
+
+        provider = AsqavGuardrailProvider(agent_name="test-guard")
+        hook = self._register_and_get_hook(provider, fail_closed=True)
+        ctx = ToolCallHookContext(tool_name="search", tool_input=tool_input)
+
+        assert hook(ctx) is None
+        mock_asqav.sign.assert_called_once()
+        _, context = mock_asqav.sign.call_args[0][:2]
+        assert context["input_sha256"] == _hash_input(tool_input)
+
 
 class TestHealthCheck:
     def test_health_check_true_with_live_agent(self, mock_asqav: MagicMock):
