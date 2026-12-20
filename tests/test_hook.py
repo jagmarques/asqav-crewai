@@ -275,23 +275,73 @@ class TestHashInput:
         assert digest == _hash_input(reordered)
 
     @pytest.mark.parametrize(
+        "wrap",
+        [
+            lambda value: {"q": value},
+            lambda value: {"q": [value]},
+            lambda value: {"q": {"inner": value}},
+            lambda value: {"q": {1: value, "1": "b"}},
+        ],
+        ids=["value", "list", "dict", "colliding_dict"],
+    )
+    def test_colliding_keys_differ_from_plain_lookalikes(self, wrap):
+        from asqav_crewai._common import _hash_input
+
+        pairs = [[["int", "1"], "a"], [["str", "1"], "b"]]
+        inputs = [
+            {1: "a", "1": "b"},
+            pairs,
+            {"$typed_pairs": pairs},
+            {"$$typed_pairs": pairs},
+            {"$typed_pairs": {"$typed_pairs": pairs}},
+            {"$typed_pairs": {1: "a", "1": "b"}},
+        ]
+        digests = {_hash_input(wrap(value)) for value in inputs}
+        assert len(digests) == len(inputs)
+
+    @pytest.mark.parametrize(
         ("tool_input", "expected"),
         [
             (
                 {1: "a", "1": "b"},
-                "770de3e9c341da9bd7af2099771629d6db4c13014f7f17083ff20817012ee395",
+                "eaac581da569cb198313c7ea3316423bfd7798c2c2d906242c0d8ccc06116781",
             ),
             (
                 {None: "a", "null": "b"},
-                "56bfa06f74d3ff4b33484672a7ba999f1211f07f1cf1e4a7480ebc0815c4dbc4",
+                "b7e8c1a7e8f7499f9566b4effb40cdf45f0f906a4bd59b87e3f42f1bb797aa49",
             ),
             ({(1, 2): "a"}, "526f782b7b426a506a714178468cace93eded5744bc97e4d257ee741ca362e69"),
             (
                 {"q": [{1: "a", "1": "b"}]},
-                "c50acc4175ea722f20b7a21a05fae0ba5c328e198b1eb30762e8744a8089f76d",
+                "3ff2af23cb72507f722d30beadcbbe28c682e8d1ec29d7ad104f9593fce4c0b9",
+            ),
+            (
+                {"$typed_pairs": [[["int", "1"], "a"], [["str", "1"], "b"]]},
+                "c6a14c89c5361a14850f86e38eb438a27935020a16d9f165aa8ec904569d89a5",
+            ),
+            (
+                {"q": {"$$typed_pairs": 1}},
+                "4affbc3b797363fa54beab98c2d8bb4b9c97261fd3ea6f228b0fe31656ea2288",
+            ),
+            (
+                {"$typed_pairs": 1, "a": 2},
+                "04de5b33b65e1f668b70052648883d25e595455ce8f25853592be16f73bb090d",
+            ),
+            (
+                {"typed_pairs": 1},
+                "28fe6f397e859021d6aa66d26210e0b84f3b3701e5d048f018042d9712a1e8ed",
             ),
         ],
-        ids=["int_str_pair", "none_null_pair", "tuple_key_json", "nested_list_pair"],
+        ids=[
+            "int_str_pair",
+            "none_null_pair",
+            "tuple_key_json",
+            "nested_list_pair",
+            "marker_key",
+            "nested_escaped_marker_key",
+            "marker_key_with_sibling",
+            "bare_marker_name",
+        ],
     )
     def test_hashed_digests_are_pinned(
         self, mock_asqav: MagicMock, tool_input: dict, expected: str
@@ -340,3 +390,36 @@ class TestHashInput:
         in_tuple["items"] = (in_tuple,)
         with pytest.raises(ValueError, match="Circular reference detected"):
             _hash_input(in_tuple)
+
+    def test_circular_list_raises_value_error(self):
+        from asqav_crewai._common import _hash_input
+
+        circular: list = []
+        circular.append(circular)
+        with pytest.raises((ValueError, RecursionError)) as caught:
+            _hash_input({"items": circular})
+        assert caught.type is ValueError
+
+    def test_circular_tuple_raises_value_error(self):
+        from asqav_crewai._common import _hash_input
+
+        inner: list = []
+        circular = (inner,)
+        inner.append(circular)
+        with pytest.raises((ValueError, RecursionError)) as caught:
+            _hash_input({"items": circular})
+        assert caught.type is ValueError
+
+    @pytest.mark.parametrize("shared", [{"k": "v"}, ["v"]], ids=["dict", "list"])
+    def test_value_used_twice_is_signed(self, mock_asqav: MagicMock, shared):
+        from crewai.hooks import ToolCallHookContext
+
+        from asqav_crewai import AsqavHooks
+        from asqav_crewai._common import _hash_input
+
+        hooks = AsqavHooks(agent_name="test-crew")
+        ctx = ToolCallHookContext(tool_name="search", tool_input={"a": shared, "b": shared})
+        hooks._before_tool(ctx)
+        mock_asqav.sign.assert_called_once()
+        _, context = mock_asqav.sign.call_args[0][:2]
+        assert context["input_sha256"] == _hash_input({"a": shared.copy(), "b": shared.copy()})

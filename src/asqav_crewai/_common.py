@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 
 _MAX_SIGNATURES = 1000
+_PAIRS_KEY = "$typed_pairs"
+_PAIRS_KEY_FORM = re.compile(r"\$*" + re.escape(_PAIRS_KEY))
 
 
 def _json_default(value: object) -> object:
@@ -40,14 +43,18 @@ def _normalise_keys(value: object, active: set[int]) -> object:
             active.discard(id(value))
         normalised_keys = [normalised for normalised, _, _ in entries]
         if len(set(normalised_keys)) == len(normalised_keys):
+            if len(normalised_keys) == 1 and _PAIRS_KEY_FORM.fullmatch(normalised_keys[0]):
+                return {"$" + normalised_keys[0]: entries[0][2]}
             return {normalised: item for normalised, _, item in entries}
         pairs = [[_key_tag(key), item] for _, key, item in entries]
-        return sorted(
-            pairs,
-            key=lambda pair: json.dumps(
-                pair, sort_keys=True, separators=(",", ":"), default=_json_default
-            ),
-        )
+        return {
+            _PAIRS_KEY: sorted(
+                pairs,
+                key=lambda pair: json.dumps(
+                    pair, sort_keys=True, separators=(",", ":"), default=_json_default
+                ),
+            )
+        }
     if isinstance(value, (list, tuple)):
         if id(value) in active:
             raise ValueError("Circular reference detected")
