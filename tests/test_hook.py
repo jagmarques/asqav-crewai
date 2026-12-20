@@ -175,3 +175,168 @@ class TestHashInput:
         mock_asqav.sign.assert_called_once()
         _, context = mock_asqav.sign.call_args[0][:2]
         assert context["input_sha256"] == _hash_input(tool_input)
+
+    @pytest.mark.parametrize(
+        ("first", "second", "plain_a", "plain_b"),
+        [
+            ({1: "a", "1": "b"}, {"1": "b", 1: "a"}, {"1": "b"}, {"1": "a"}),
+            (
+                {None: "a", "null": "b"},
+                {"null": "b", None: "a"},
+                {"null": "b"},
+                {"null": "a"},
+            ),
+            (
+                {(1, 2): "a", "[1,2]": "b"},
+                {"[1,2]": "b", (1, 2): "a"},
+                {"[1,2]": "b"},
+                {"[1,2]": "a"},
+            ),
+            (
+                {True: "a", "true": "b"},
+                {"true": "b", True: "a"},
+                {"true": "b"},
+                {"true": "a"},
+            ),
+            (
+                {frozenset({"a", "b"}): "a", '["a","b"]': "b"},
+                {'["a","b"]': "b", frozenset({"a", "b"}): "a"},
+                {'["a","b"]': "b"},
+                {'["a","b"]': "a"},
+            ),
+        ],
+        ids=["int_str", "none_null", "tuple_json", "bool_str", "frozenset_json"],
+    )
+    def test_before_tool_signs_colliding_keys_distinctly(
+        self, mock_asqav: MagicMock, first: dict, second: dict, plain_a: dict, plain_b: dict
+    ):
+        from crewai.hooks import ToolCallHookContext
+
+        from asqav_crewai import AsqavHooks
+        from asqav_crewai._common import _hash_input
+
+        hooks = AsqavHooks(agent_name="test-crew")
+        ctx = ToolCallHookContext(tool_name="search", tool_input=first)
+        assert hooks._before_tool(ctx) is None
+        mock_asqav.sign.assert_called_once()
+        _, context = mock_asqav.sign.call_args[0][:2]
+        digest = context["input_sha256"]
+        assert digest == _hash_input(first)
+        assert digest != _hash_input(plain_a)
+        assert digest != _hash_input(plain_b)
+        assert digest == _hash_input(second)
+
+    def test_distinct_nan_keys_do_not_collapse(self, mock_asqav: MagicMock):
+        from crewai.hooks import ToolCallHookContext
+
+        from asqav_crewai import AsqavHooks
+        from asqav_crewai._common import _hash_input
+
+        first, second = float("nan"), float("nan")
+        colliding = {first: "a", second: "b"}
+        assert len(colliding) == 2
+        hooks = AsqavHooks(agent_name="test-crew")
+        ctx = ToolCallHookContext(tool_name="search", tool_input=colliding)
+        assert hooks._before_tool(ctx) is None
+        mock_asqav.sign.assert_called_once()
+        _, context = mock_asqav.sign.call_args[0][:2]
+        digest = context["input_sha256"]
+        assert digest == _hash_input(colliding)
+        assert digest != _hash_input({first: "a"})
+        assert digest != _hash_input({second: "b"})
+        assert digest == _hash_input({second: "b", first: "a"})
+
+    @pytest.mark.parametrize(
+        "wrap",
+        [
+            lambda value: [value],
+            lambda value: (value,),
+            lambda value: {"items": [value]},
+        ],
+        ids=["list", "tuple", "dict_list"],
+    )
+    def test_nested_colliding_keys_are_distinct(self, mock_asqav: MagicMock, wrap):
+        from crewai.hooks import ToolCallHookContext
+
+        from asqav_crewai import AsqavHooks
+        from asqav_crewai._common import _hash_input
+
+        colliding = wrap({1: "a", "1": "b"})
+        plain = wrap({"1": "b"})
+        reordered = wrap({"1": "b", 1: "a"})
+        hooks = AsqavHooks(agent_name="test-crew")
+        ctx = ToolCallHookContext(tool_name="search", tool_input=colliding)
+        assert hooks._before_tool(ctx) is None
+        mock_asqav.sign.assert_called_once()
+        _, context = mock_asqav.sign.call_args[0][:2]
+        digest = context["input_sha256"]
+        assert digest == _hash_input(colliding)
+        assert digest != _hash_input(plain)
+        assert digest == _hash_input(reordered)
+
+    @pytest.mark.parametrize(
+        ("tool_input", "expected"),
+        [
+            (
+                {1: "a", "1": "b"},
+                "770de3e9c341da9bd7af2099771629d6db4c13014f7f17083ff20817012ee395",
+            ),
+            (
+                {None: "a", "null": "b"},
+                "56bfa06f74d3ff4b33484672a7ba999f1211f07f1cf1e4a7480ebc0815c4dbc4",
+            ),
+            ({(1, 2): "a"}, "526f782b7b426a506a714178468cace93eded5744bc97e4d257ee741ca362e69"),
+            (
+                {"q": [{1: "a", "1": "b"}]},
+                "c50acc4175ea722f20b7a21a05fae0ba5c328e198b1eb30762e8744a8089f76d",
+            ),
+        ],
+        ids=["int_str_pair", "none_null_pair", "tuple_key_json", "nested_list_pair"],
+    )
+    def test_hashed_digests_are_pinned(
+        self, mock_asqav: MagicMock, tool_input: dict, expected: str
+    ):
+        from crewai.hooks import ToolCallHookContext
+
+        from asqav_crewai import AsqavHooks
+
+        hooks = AsqavHooks(agent_name="test-crew")
+        ctx = ToolCallHookContext(tool_name="search", tool_input=tool_input)
+        assert hooks._before_tool(ctx) is None
+        mock_asqav.sign.assert_called_once()
+        _, context = mock_asqav.sign.call_args[0][:2]
+        assert context["input_sha256"] == expected
+
+    @pytest.mark.parametrize(
+        ("keyed", "plain"),
+        [
+            ({1: "a"}, {"1": "a"}),
+            ({True: "a"}, {"true": "a"}),
+            ({None: "a"}, {"null": "a"}),
+        ],
+        ids=["int", "bool", "none"],
+    )
+    def test_single_non_string_key_matches_json_key_semantics(self, keyed, plain):
+        from asqav_crewai._common import _hash_input
+
+        assert _hash_input(keyed) == _hash_input(plain)
+
+    def test_circular_dict_raises_value_error(self):
+        from asqav_crewai._common import _hash_input
+
+        circular: dict = {}
+        circular["self"] = circular
+        with pytest.raises(ValueError, match="Circular reference detected"):
+            _hash_input(circular)
+
+    def test_circular_dict_through_containers_raises_value_error(self):
+        from asqav_crewai._common import _hash_input
+
+        in_list: dict = {}
+        in_list["items"] = [in_list]
+        with pytest.raises(ValueError, match="Circular reference detected"):
+            _hash_input(in_list)
+        in_tuple: dict = {}
+        in_tuple["items"] = (in_tuple,)
+        with pytest.raises(ValueError, match="Circular reference detected"):
+            _hash_input(in_tuple)

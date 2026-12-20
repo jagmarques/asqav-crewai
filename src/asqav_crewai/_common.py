@@ -22,18 +22,32 @@ def _normalise_key(key: object) -> str:
     )
 
 
+def _key_tag(key: object) -> list[str]:
+    return [type(key).__name__, _normalise_key(key)]
+
+
 def _normalise_keys(value: object, active: set[int]) -> object:
     if isinstance(value, dict):
         if id(value) in active:
             raise ValueError("Circular reference detected")
         active.add(id(value))
         try:
-            return {
-                _normalise_key(key): _normalise_keys(item, active)
+            entries = [
+                (_normalise_key(key), key, _normalise_keys(item, active))
                 for key, item in value.items()
-            }
+            ]
         finally:
             active.discard(id(value))
+        normalised_keys = [normalised for normalised, _, _ in entries]
+        if len(set(normalised_keys)) == len(normalised_keys):
+            return {normalised: item for normalised, _, item in entries}
+        pairs = [[_key_tag(key), item] for _, key, item in entries]
+        return sorted(
+            pairs,
+            key=lambda pair: json.dumps(
+                pair, sort_keys=True, separators=(",", ":"), default=_json_default
+            ),
+        )
     if isinstance(value, (list, tuple)):
         if id(value) in active:
             raise ValueError("Circular reference detected")
